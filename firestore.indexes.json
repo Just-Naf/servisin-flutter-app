@@ -1,0 +1,23 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "mitra_teknisi",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status_online", "order": "ASCENDING" },
+        { "fieldPath": "status_kyc", "order": "ASCENDING" },
+        { "fieldPath": "sedang_bertugas", "order": "ASCENDING" },
+        { "fieldPath": "geohash", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pemesanan",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "id_pelanggan", "order": "ASCENDING" },
+        { "fieldPath": "tanggal", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

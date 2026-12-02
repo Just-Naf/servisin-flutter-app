@@ -1,0 +1,120 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function masuk() {
+      return request.auth != null;
+    }
+
+    function admin() {
+      return masuk()
+        && exists(/databases/$(database)/documents/admin/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admin/$(request.auth.uid))
+            .data.level_akses in ['admin', 'super_admin', 'operator'];
+    }
+
+    function pihakPesanan(data) {
+      return masuk()
+        && (
+          data.id_pelanggan == request.auth.uid
+          || data.id_teknisi == request.auth.uid
+          || data.id_teknisi_ditawari == request.auth.uid
+        );
+    }
+
+    function terkaitPesanan(idPesanan) {
+      let lokasi = /databases/$(database)/documents/pemesanan/$(idPesanan);
+      return masuk()
+        && exists(lokasi)
+        && pihakPesanan(get(lokasi).data);
+    }
+
+    match /admin/{uid} {
+      allow read: if masuk() && (request.auth.uid == uid || admin());
+      allow write: if admin();
+    }
+
+    match /pelanggan/{uid} {
+      allow read: if masuk();
+      allow create: if masuk() && request.auth.uid == uid;
+      allow update: if masuk()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['nama', 'no_hp', 'alamat']);
+    }
+
+    match /mitra_teknisi/{uid} {
+      allow read: if masuk();
+      allow create: if masuk() && request.auth.uid == uid;
+      allow update: if masuk() && (
+        request.auth.uid == uid
+        || admin()
+        || request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['rating_rata2', 'jumlah_ulasan', 'sedang_bertugas'])
+      );
+    }
+
+    match /kategori_jasa/{idKategori} {
+      allow read: if true;
+      allow create, update, delete: if admin();
+    }
+
+    match /pengaturan/{idPengaturan} {
+      allow read: if masuk() && idPengaturan == 'sistem';
+      allow create, update: if admin();
+    }
+
+    match /pemesanan/{idPesanan} {
+      allow read: if admin() || pihakPesanan(resource.data);
+      allow create: if masuk()
+        && request.resource.data.id_pelanggan == request.auth.uid;
+      allow update: if admin() || pihakPesanan(resource.data);
+
+      match /tawaran/{uidTeknisi} {
+        allow read, write: if masuk()
+          && (request.auth.uid == uidTeknisi || admin());
+      }
+    }
+
+    match /tawaran/{idTawaran} {
+      allow read, write: if masuk()
+        && (
+          resource == null
+          || resource.data.id_teknisi == request.auth.uid
+          || admin()
+        );
+    }
+
+    match /tagihan/{idTagihan} {
+      allow read: if admin()
+        || resource == null
+        || terkaitPesanan(resource.data.id_pemesanan);
+      allow create: if admin()
+        || terkaitPesanan(request.resource.data.id_pemesanan);
+      allow update: if admin()
+        || terkaitPesanan(resource.data.id_pemesanan);
+    }
+
+    match /ulasan/{idUlasan} {
+      allow read: if masuk();
+      allow create: if masuk()
+        && request.resource.data.id_pelanggan == request.auth.uid;
+    }
+
+    match /berkas/{idBerkas} {
+      allow create: if masuk()
+        && request.resource.data.id_pemilik == request.auth.uid;
+      allow delete: if masuk()
+        && (resource.data.id_pemilik == request.auth.uid || admin());
+      allow read: if masuk() && (
+        admin()
+        || resource.data.id_pemilik == request.auth.uid
+        || (
+          resource.data.jenis in ['kerusakan', 'foto_kerusakan']
+          && terkaitPesanan(resource.data.id_pemesanan)
+        )
+      );
+    }
+  }
+}
